@@ -1,3 +1,4 @@
+mod breadbug;
 mod capture;
 mod config;
 mod listen;
@@ -95,6 +96,12 @@ fn main() -> Result<()> {
         .with_env_filter(EnvFilter::from_default_env())
         .without_time()
         .init();
+
+    breadbug::enable(
+        capture::APP_ID,
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADSHOT_TEST_PANIC_AFTER_TICKS",
+    );
 
     let cli = Cli::parse();
 

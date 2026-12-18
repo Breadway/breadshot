@@ -14,7 +14,7 @@ use crate::config::Config;
 /// breadd being absent is not an error: [`BreadClient::subscribe`] reconnects
 /// with backoff, and `on_event` simply isn't called until the daemon is up.
 pub fn run(config: &Config) -> Result<()> {
-    let client = BreadClient::connect(APP_ID);
+    let client = BreadClient::connect_without_bug_reporting(APP_ID);
     if client.health().is_none() {
         tracing::warn!("breadd unreachable; command subscription will connect when it comes back");
     }
@@ -26,7 +26,8 @@ pub fn run(config: &Config) -> Result<()> {
 
     tracing::info!("listening for bread.command.shot.**");
     loop {
-        std::thread::park();
+        crate::breadbug::tick();
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }
 
@@ -64,7 +65,7 @@ fn handle_region(config: &Config) {
             filename: None,
         },
     );
-    let client = BreadClient::connect(APP_ID);
+    let client = BreadClient::connect_without_bug_reporting(APP_ID);
     match result {
         Ok(_) => client.emit("bread.shot.region.done", region_done_payload()),
         Err(e) => {
@@ -90,7 +91,7 @@ fn handle_annotate(config: &Config) {
             filename: None,
         },
     );
-    let client = BreadClient::connect(APP_ID);
+    let client = BreadClient::connect_without_bug_reporting(APP_ID);
     match result {
         Ok(outcome) => client.emit("bread.shot.annotate.done", annotate_done_payload(&outcome)),
         Err(e) => {

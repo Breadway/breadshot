@@ -467,7 +467,7 @@ fn save_and_copy(geometry: &str, path: &Path) -> Result<()> {
 /// breadshot's own capture path, only mean this one notification doesn't
 /// go anywhere.
 fn emit_captured(mode: &Mode, clipboard: bool, path: Option<&Path>) {
-    bread_utils::bread_client::BreadClient::connect(APP_ID).emit(
+    bread_utils::bread_client::BreadClient::connect_without_bug_reporting(APP_ID).emit(
         "bread.shot.captured",
         captured_payload(mode, clipboard, path),
     );
