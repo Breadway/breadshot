@@ -23,7 +23,7 @@ Required (must be in `$PATH`):
 - `grim`: Wayland screenshot tool
 - `slurp`: region/window selection
 - `wl-copy` (wl-clipboard): clipboard write
-- `hyprctl`: Hyprland IPC (for window and monitor geometry)
+- Hyprland or Knead, which it asks for window and monitor geometry
 
 Optional:
 
