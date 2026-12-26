@@ -177,24 +177,21 @@ fn geometry_output() -> Result<String> {
 }
 
 fn geometry_window() -> Result<String> {
-    let monitors = hyprctl_json("monitors")?;
-    let active_ids: Vec<i64> = monitors
-        .as_array()
-        .unwrap_or(&vec![])
-        .iter()
-        .filter_map(|m| m["activeWorkspace"]["id"].as_i64())
-        .collect();
+    let monitors = compositor_json("monitors")?;
+    let clients = compositor_json("clients")?;
+    slurp_piped(&["-r"], &visible_windows(&monitors, &clients).join("\n"))
+}
 
-    let clients = hyprctl_json("clients")?;
-    let boxes: Vec<String> = clients
-        .as_array()
-        .unwrap_or(&vec![])
+/// Workspace ids can repeat on another monitor in Knead, so both have to match.
+fn visible_windows(monitors: &Value, clients: &Value) -> Vec<String> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let shown: Vec<(Option<i64>, Option<i64>)> = list(monitors)
         .iter()
-        .filter(|c| {
-            c["workspace"]["id"]
-                .as_i64()
-                .is_some_and(|id| active_ids.contains(&id))
-        })
+        .map(|m| (m["id"].as_i64(), m["activeWorkspace"]["id"].as_i64()))
+        .collect();
+    list(clients)
+        .iter()
+        .filter(|c| shown.contains(&(c["monitor"].as_i64(), c["workspace"]["id"].as_i64())))
         .map(|c| {
             format!(
                 "{},{} {}x{}",
@@ -204,13 +201,11 @@ fn geometry_window() -> Result<String> {
                 c["size"][1].as_i64().unwrap_or(0),
             )
         })
-        .collect();
-
-    slurp_piped(&["-r"], &boxes.join("\n"))
+        .collect()
 }
 
 fn geometry_active_window() -> Result<String> {
-    let w = hyprctl_json("activewindow")?;
+    let w = compositor_json("activewindow")?;
     Ok(format!(
         "{},{} {}x{}",
         w["at"][0].as_i64().context("missing at[0]")?,
@@ -221,18 +216,12 @@ fn geometry_active_window() -> Result<String> {
 }
 
 fn geometry_active_output() -> Result<String> {
-    let active_id = hyprctl_json("activeworkspace")?["id"]
-        .as_i64()
-        .context("no active workspace id")?;
-
-    let monitors = hyprctl_json("monitors")?;
+    let monitors = compositor_json("monitors")?;
+    let focused = |m: &&Value| m["focused"].as_bool() == Some(true);
     let m = monitors
         .as_array()
-        .and_then(|arr| {
-            arr.iter()
-                .find(|m| m["activeWorkspace"]["id"].as_i64() == Some(active_id))
-        })
-        .context("no monitor for active workspace")?;
+        .and_then(|all| all.iter().find(focused))
+        .context("no monitor is focused")?;
 
     monitor_geometry(m)
 }
@@ -243,6 +232,8 @@ fn monitor_geometry(m: &Value) -> Result<String> {
     let w = m["width"].as_f64().context("missing width")?;
     let h = m["height"].as_f64().context("missing height")?;
     let scale = m["scale"].as_f64().unwrap_or(1.0);
+    let turned = m["transform"].as_i64().unwrap_or(0) % 2 != 0;
+    let (w, h) = if turned { (h, w) } else { (w, h) };
     Ok(format!(
         "{x},{y} {}x{}",
         (w / scale).round() as i64,
@@ -251,7 +242,7 @@ fn monitor_geometry(m: &Value) -> Result<String> {
 }
 
 // Clips window geometry to the logical bounds of the monitor layout.
-// hyprctl clients returns logical (scaled) coordinates, but a window
+// The compositor returns logical (scaled) coordinates, but a window
 // can technically extend outside the visible area.
 fn trim_geometry(geometry: &str) -> Result<String> {
     let (xy, wh) = geometry.split_once(' ').context("invalid geometry")?;
@@ -262,7 +253,7 @@ fn trim_geometry(geometry: &str) -> Result<String> {
     let w: i64 = ws.trim().parse().context("invalid w")?;
     let h: i64 = hs.trim().parse().context("invalid h")?;
 
-    let monitors = hyprctl_json("monitors")?;
+    let monitors = compositor_json("monitors")?;
     let monitors = monitors.as_array().context("monitors not an array")?;
 
     let (max_x, max_y, min_x, min_y) =
@@ -494,14 +485,10 @@ fn send_notification(title: &str, msg: &str, timeout: u32, path: &Path) {
 
 // --- helpers ---
 
-fn hyprctl_json(subcmd: &str) -> Result<Value> {
-    // Was a bare Command::new("hyprctl").output() with no timeout.
-    bread_utils::proc::run_json(
-        "hyprctl",
-        &["-j", subcmd],
-        std::time::Duration::from_secs(3),
-    )
-    .with_context(|| format!("running/parsing hyprctl {subcmd}"))
+/// Asks Hyprland or Knead, whichever is running.
+fn compositor_json(query: &str) -> Result<Value> {
+    bread_utils::hypr::request_json(&format!("j/{query}"))
+        .with_context(|| format!("the compositor did not answer {query}"))
 }
 
 fn slurp(args: &[&str]) -> Result<String> {
@@ -544,7 +531,7 @@ fn in_path(cmd: &str) -> bool {
 }
 
 fn check_deps() -> Result<()> {
-    let required = ["grim", "slurp", "wl-copy", "hyprctl"];
+    let required = ["grim", "slurp", "wl-copy"];
     let missing: Vec<_> = required.iter().copied().filter(|&d| !in_path(d)).collect();
     if !missing.is_empty() {
         bail!("missing required tools: {}", missing.join(", "));
