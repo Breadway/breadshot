@@ -19,8 +19,8 @@ one branch removes the class of bug; there's nothing left that can fall out
 of sync.
 
 ## Remotes
-- `origin`: Forgejo (`git.breadway.dev`, SSH), authoritative.
-- `github`: GitHub mirror. Push both when publishing.
+- `origin`: GitHub (`https://github.com/Breadway/breadshot.git`), authoritative. Push and open PRs here.
+- `forgejo`: `git.breadway.dev`, a copy that is made from GitHub on a timer. Do not push or merge there.
 
 ## CI
 - `check.yml`: clippy + test on `feature/**` and `fix/**` (fast-fail before
