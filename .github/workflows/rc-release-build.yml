@@ -35,6 +35,16 @@ jobs:
           fi
           bash ci/build.sh cargo build --release --locked --target-dir target
 
+      - name: keep debug symbols
+        run: |
+          mkdir -p symbols
+          cp target/release/breadshot symbols/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: breadshot-symbols
+          path: symbols/
+
       - name: stage artifacts
         run: |
           set -euo pipefail

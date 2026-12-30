@@ -21,4 +21,6 @@ bread-utils = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag =
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "symbols"
+# For the names and lines in crash reports. The workflows keep a copy for the
+# symbol store and strip what is shipped.
+debug = "line-tables-only"
